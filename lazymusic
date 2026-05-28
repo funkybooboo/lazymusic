@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+VERSION="0.1.0"
+MUSIC_DIR="${LAZYMUSIC_DIR:-$HOME/Music}"
+GEOMETRY="${LAZYMUSIC_GEOMETRY:-200x200+1600+800}"
+
+deps=(mpv)
+missing=()
+for dep in "${deps[@]}"; do
+    if ! command -v "$dep" &>/dev/null; then
+        missing+=("$dep")
+    fi
+done
+
+if ((${#missing[@]})); then
+    echo "error: missing dependencies: ${missing[*]}" >&2
+    echo "install: sudo apt install ${missing[*]}  # or equivalent" >&2
+    exit 1
+fi
+
+if [[ ! -d "$MUSIC_DIR" ]]; then
+    echo "error: music directory not found: $MUSIC_DIR" >&2
+    echo "set LAZYMUSIC_DIR or create $MUSIC_DIR" >&2
+    exit 1
+fi
+
+show_help() {
+    cat <<EOF
+lazymusic $VERSION - shuffle play your music with mpv
+
+USAGE
+    lazymusic [OPTIONS]
+
+OPTIONS
+    -d, --dir DIR      Music directory (default: \$HOME/Music or \$LAZYMUSIC_DIR)
+    -g, --geo GEO      Window geometry WxH+X+Y (default: $GEOMETRY)
+    -h, --help         Show this help
+    -v, --version      Show version
+
+ENV
+    LAZYMUSIC_DIR      Music directory (default: \$HOME/Music)
+    LAZYMUSIC_GEOMETRY Window geometry (default: 200x200+1600+800)
+
+EXAMPLES
+    lazymusic                       # shuffle play ~/Music
+    lazymusic --dir ~/albums        # play from custom directory
+    lazymusic --geo 300x300+0+0     # custom window position
+    lazymusic --video               # pass mpv flags after --
+EOF
+}
+
+show_version() { echo "lazymusic $VERSION"; }
+
+mpv_opts=()
+pass_through=()
+
+while (($# > 0)); do
+    case "$1" in
+        -d|--dir)
+            MUSIC_DIR="$2"; shift 2 ;;
+        -g|--geo|--geometry)
+            GEOMETRY="$2"; shift 2 ;;
+        -h|--help)
+            show_help; exit 0 ;;
+        -v|--version)
+            show_version; exit 0 ;;
+        --)
+            shift; pass_through+=("$@"); break ;;
+        *)
+            mpv_opts+=("$1"); shift ;;
+    esac
+done
+
+if [[ ! -d "$MUSIC_DIR" ]]; then
+    echo "error: music directory not found: $MUSIC_DIR" >&2
+    exit 1
+fi
+
+exec mpv \
+    --geometry="$GEOMETRY" \
+    --shuffle \
+    --x11-name=no-title \
+    --player-operation-mode=pseudo-gui \
+    --no-terminal \
+    "${mpv_opts[@]+"${mpv_opts[@]}"}" \
+    "${pass_through[@]+"${pass_through[@]}"}" \
+    -- "$MUSIC_DIR/"
